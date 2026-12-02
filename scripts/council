@@ -258,6 +258,10 @@ def extract_text(seat: str, stdout: str, out_file: Path) -> str:
     return stdout
 
 
+# Seat answers are untrusted text. A seat named "claude" must not save to claude.md: on a
+# case-insensitive file system that is CLAUDE.md, which Claude Code loads as instructions.
+REVIEW_SUFFIX = ".review.md"
+
 JSON_BLOCK = re.compile(r"```json\s*\n(.*?)\n```", re.S)
 
 
@@ -627,10 +631,10 @@ def classify(seat: str, code: int, text: str, seats_dir: Path) -> dict:
     if not review and len(text) < 400:
         # A one-line "I'll read the plan..." is a failed run, not a clean review.
         return {"status": "failed", "detail": f"exit {code}, only a progress line: {text[:120]!r}"}
-    (seats_dir / f"{seat}.md").write_text(text + "\n")
+    (seats_dir / f"{seat}{REVIEW_SUFFIX}").write_text(text + "\n")
     if not review:
         return {"status": "unstructured", "detail": "review text has no json block"}
-    (seats_dir / f"{seat}.json").write_text(json.dumps(review, indent=2) + "\n")
+    (seats_dir / f"{seat}.review.json").write_text(json.dumps(review, indent=2) + "\n")
     return {"status": "ok", "detail": f"score {score_of(review)}, blockers {blockers_of(review)}"}
 
 
@@ -646,7 +650,7 @@ def cmd_run(args) -> int:
         results = list(pool.map(lambda s: run_seat(s, cfg, root, packet, seats_dir, args.allow_api_key, args.trust_project), external))
     if native and "claude" in cfg["seats"]:
         results.append({"seat": "claude", "model": cfg["models"]["claude"], "status": "native",
-                        "detail": f"host runs the council-judge subagent; save its answer to {rel(seats_dir / 'claude.md', root)}"})
+                        "detail": f"host runs the council-judge subagent; save its answer to {rel(seats_dir / ('claude' + REVIEW_SUFFIX), root)}"})
     (rdir / "seats.json").write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(results, indent=2))
     usable = [r for r in results if r["status"] in ("ok", "unstructured", "native")]
@@ -655,9 +659,9 @@ def cmd_run(args) -> int:
 
 def seat_summary(seats_dir: Path) -> list[dict]:
     rows = []
-    for md in sorted(seats_dir.glob("*.md")):
+    for md in sorted(seats_dir.glob(f"*{REVIEW_SUFFIX}")):
         review = parse_review(md.read_text())
-        rows.append({"seat": md.stem, "file": md.name,
+        rows.append({"seat": md.name[: -len(REVIEW_SUFFIX)], "file": md.name,
                      "score": score_of(review) if review else None,
                      "blockers": blockers_of(review) if review else None,
                      "verdict": review.get("verdict") if review else "unstructured"})
@@ -728,7 +732,7 @@ The coordinator saves your answer.
         if res["status"] != "ok":
             print(json.dumps(report, indent=2))
             return 2
-        report["saved"] = save_review((rdir / f"{args.via}.md").read_text(), rdir, root)
+        report["saved"] = save_review((rdir / f"{args.via}{REVIEW_SUFFIX}").read_text(), rdir, root)
     elif args.save:
         report["saved"] = save_review(Path(args.save).read_text(), rdir, root)
     print(json.dumps(report, indent=2))

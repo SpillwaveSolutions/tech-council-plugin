@@ -278,6 +278,13 @@ class EndToEnd(unittest.TestCase):
         _, out, _ = self.council("run", run, "--seats", "gemini", "--trust-project")
         self.assertEqual(json.loads(out)[0]["status"], "ok")
 
+    def test_no_review_file_is_an_instruction_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            council.classify("claude", 0, REVIEW_TEXT, Path(d))
+            names = {p.name.lower() for p in Path(d).iterdir()}
+            self.assertEqual(names, {"claude.review.md", "claude.review.json"})
+            self.assertFalse(names & {"claude.md", "agents.md", "gemini.md"})
+
     def test_only_the_reviser_can_edit(self):
         for agent in ("council-judge", "council-consolidator"):
             head = (ROOT / "agents" / f"{agent}.md").read_text().split("---")[1]

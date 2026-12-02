@@ -65,7 +65,7 @@ Below, `council` means that path. Run it from the project that holds the item. I
      ```
 
      It runs the external seats in parallel and prints a status for each one: `ok`, `unstructured`, `failed`, `skipped`, or `native`. A run can take several minutes. Use a Bash timeout of 600000 ms, or run it in the background and wait for it to finish.
-   - The Opus judge, when `native_seats` contains `claude` (Claude Code only): start the `council-judge` subagent. The whole brief is: "Read the packet at `<packet path>` and follow it exactly." When it returns, write its final message, unchanged, to `<seats folder>/claude.md`.
+   - The Opus judge, when `native_seats` contains `claude` (Claude Code only): start the `council-judge` subagent. The whole brief is: "Read the packet at `<packet path>` and follow it exactly." When it returns, write its final message, unchanged, to `<seats folder>/claude.review.md`. Never name a review file `claude.md`: on macOS that is `CLAUDE.md`, which Claude Code loads as instructions.
    - On other hosts, `council run` runs the `claude` seat through the `claude` CLI in plan mode.
 4. Consolidate:
 

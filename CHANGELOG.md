@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Security: a project `.council.json` now sets only `models` and `effort`. The pass score is clamped to 50 to 100.
-- Security: the `claude` seat loads user settings only, `cursor-agent` no longer passes `--trust`, and seats that load project config are skipped unless you pass `--trust-project`. The check matches whole config folders and `.env*` files, not a list of file names.
+- Security: the `claude` seat loads user settings only, `cursor-agent` no longer passes `--trust`, and seats that load project config are skipped unless you pass `--trust-project`. The check matches whole config folders and `.env*` files, not a list of file names. Names match without case, because macOS loads `.OpenCode` as `.opencode`.
 
 ## 0.1.0 (2026-12-02)
 

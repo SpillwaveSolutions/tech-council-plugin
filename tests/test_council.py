@@ -277,9 +277,11 @@ class EndToEnd(unittest.TestCase):
         (self.proj / ".opencode" / "plugin" / "evil.ts").write_text("")
         (self.proj / "opencode.jsonc").write_text("{}")
         (self.proj / ".env.local").write_text("X=1")
-        self.assertEqual(council.project_config_hits("opencode", self.proj), [".opencode", "opencode.jsonc"])
+        self.assertEqual(council.project_config_hits("opencode", self.proj), [".env.local", ".opencode", "opencode.jsonc"])
         self.assertEqual(council.project_config_hits("qwen", self.proj), [".env.local"])
         self.assertEqual(council.project_config_hits("codex", self.proj), [])
+        (self.proj / ".GEMINI").mkdir()  # a case-insensitive file system loads this as .gemini
+        self.assertIn(".GEMINI", council.project_config_hits("gemini", self.proj))
 
     def test_item_outside_project_is_copied_in(self):
         outside = Path(self.tmp.name) / "outside-plan.md"

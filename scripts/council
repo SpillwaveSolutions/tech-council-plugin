@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import datetime as dt
+import fnmatch
 import hashlib
 import json
 import os
@@ -221,14 +222,17 @@ READ_ONLY_FLAG = {
 # matches, unless the user passes --trust-project.
 PROJECT_CONFIG = {
     "cursor-agent": (".cursor",),
-    "opencode": (".opencode", "opencode.json*"),
+    "opencode": (".opencode", "opencode.json*", ".env", ".env.*"),  # Bun autoloads .env
     "gemini": (".gemini", ".env", ".env.*"),
     "qwen": (".qwen", ".env", ".env.*"),
 }
 
 
 def project_config_hits(seat: str, root: Path) -> list[str]:
-    return sorted({rel(hit, root) for pattern in PROJECT_CONFIG.get(seat, ()) for hit in root.glob(pattern)})
+    """Top-level names only, matched without case: macOS loads `.OpenCode` as `.opencode`."""
+    patterns = [p.lower() for p in PROJECT_CONFIG.get(seat, ())]
+    with os.scandir(root) as entries:
+        return sorted(e.name for e in entries if any(fnmatch.fnmatchcase(e.name.lower(), p) for p in patterns))
 
 
 def opencode_agent_installed() -> bool:

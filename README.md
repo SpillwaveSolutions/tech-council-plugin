@@ -42,7 +42,14 @@ flowchart LR
 2. `scripts/council run` runs the external seats in parallel. Each seat gets only the packet path. No seat sees another seat's answer.
 3. On Claude Code, the `council-judge` subagent is the Opus seat. On other hosts, the script runs the `claude` CLI in plan mode.
 4. The `council-consolidator` keeps a finding only if it can quote the item. A majority cannot clear a blocker that has evidence.
-5. `scripts/council verdict` computes the score and decides whether to stop: on a pass, on the round limit, or when the score does not improve.
+5. `scripts/council verdict` checks that the review scores every rubric dimension once, computes the score, and decides whether to stop: on a pass, on the round limit, or when the score does not improve.
+
+Independence and pinning:
+
+- Each seat writes its answer to a staging folder outside the project. The answers move into the run folder only after every seat has finished, so no seat can read a peer's answer during the round.
+- The script snapshots a file item into the run folder, so the hash binds what the seats read.
+- For a PR, the packet warns the seats when the local checkout is not at the PR head. With `--apply`, the coordinator stops unless the checkout is at the PR head with no local changes.
+- Seat reviews are saved as `<seat>.review.md`. A file named `claude.md` would load as `CLAUDE.md` instructions on macOS.
 
 ## Grading
 
@@ -78,7 +85,7 @@ Every seat runs read-only. The script adds the switch, and the tests fail if a s
 | `qwen` | `qwen` | `--approval-mode plan` | CLI default |
 | `pi` | `pi -p` | `--tools read,grep,find,ls --no-mcp` | CLI default |
 
-The script skips a seat when an API key variable for its vendor is set, so that a run does not bill an API key by mistake. Pass `--allow-api-key` to override.
+The script skips a seat when an API key variable for its vendor is set, so that a run does not bill an API key by mistake. Pass `--allow-api-key` to override. On Claude Code, the Opus judge runs as a subagent inside your session, so it bills the same way as that session. The script cannot check it.
 
 ### Review untrusted code
 

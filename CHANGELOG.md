@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Fixes from the first live council run (Codex, Grok, and Opus reviewed the build plan: revise, 50/100):
+
+- The grok seat runs with `--tools read_file,grep,list_dir`. A blocked shell call ended the headless run with no review.
+- Seat reviews are saved as `<seat>.review.md`. `claude.md` loaded as `CLAUDE.md` instructions on macOS.
+- The consolidator is read-only. The coordinator saves its answer with `council consolidate --save`.
+- Seats write to a staging folder outside the project until every seat has finished.
+- File items are snapshotted into the run folder. PR packets warn when the checkout is not at the PR head, and `--apply` stops unless it is.
+- `council packet --max-rounds N` carries `--iterate N` to the stop rule.
+- `council verdict` requires every rubric dimension exactly once.
+- `council run` exits 2 when every external seat fails, even with a native seat.
+- Running one seat again keeps the other seats in `seats.json`.
+
 - Security: a project `.council.json` now sets only `models` and `effort`. The pass score is clamped to 50 to 100.
 - Security: the `claude` seat loads user settings only, and `cursor-agent` no longer passes `--trust`.
 - Security: the optional seats (`agy`, `cursor-agent`, `opencode`, `gemini`, `qwen`, `pi`) load config from the project, so they run only with `--trust-project`. This replaces a list of config file names, which could not keep up with what the CLIs load.

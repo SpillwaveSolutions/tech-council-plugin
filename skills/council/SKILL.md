@@ -32,7 +32,7 @@ Below, `council` means that path. Run it from the project that holds the item. I
 | `--model seat=id` | Model for one seat. Repeat it for more seats. |
 | `--effort e` | Reasoning effort for the seats. Default `high`. |
 | `--apply` | After the review, revise the item with the reviser. |
-| `--iterate N` | With `--apply`, run up to N rounds in total. N is 3 or less. Default 3. |
+| `--iterate N` | With `--apply`, run up to N rounds in total. N is 3 or less. Default 3. Pass it to the script as `council packet --max-rounds N`. |
 | `--context "..."` | One line for the judges, for example the goal of the item. |
 | `--trust-project` | Allow the optional seats, which load config from the project. Use it only when the user says the checkout is trusted. |
 
@@ -53,10 +53,10 @@ Below, `council` means that path. Run it from the project that holds the item. I
 2. Start the run:
 
    ```bash
-   council packet <target> [--type T] [--context "..."] [--seats ...] [--model seat=id]
+   council packet <target> [--type T] [--context "..."] [--seats ...] [--model seat=id] [--max-rounds N]
    ```
 
-   It prints the run id, the round, the packet path, the seats folder, the pinned revision, and `native_seats`.
+   Pass `--max-rounds N` when the user gave `--iterate N`. Without `--apply`, pass `--max-rounds 1`. It prints the run id, the round, the packet path, the seats folder, the pinned revision, `native_seats`, and `max_rounds`.
 3. Run the judges at the same time, in one message:
    - The external seats:
 
@@ -85,9 +85,9 @@ Below, `council` means that path. Run it from the project that holds the item. I
    It checks `review.json`, computes the score from the dimension scores, and prints the verdict, the blockers, the change from the last round, and `stop` with `stop_reason`. If `errors` is not empty, send the errors back to the consolidator once and run `verdict` again.
 6. Without `--apply`, stop here and report.
 7. With `--apply`, while `stop` is `false`:
-   1. Revise. On Claude Code, start the `council-reviser` subagent with the paths of `review.md`, `review.json`, and the original item (from the run's `meta.json` `target`). On other hosts, make the same edits yourself under the same rules as the reviser (`agents/council-reviser.md`).
-   2. For a PR, confirm that the local branch is the PR head branch before the reviser edits anything. If it is not, stop and tell the user.
-   3. Write the next round: `council packet --run <run-id>`.
+   1. For a PR, check the checkout before anyone edits. `git rev-parse HEAD` must equal `pr.headRefOid` in the run's `meta.json`, and `git status --porcelain` must show no changes. If either check fails, stop and tell the user. Do not switch branches yourself.
+   2. Revise. You coordinate, and the writer edits. On Claude Code, start the `council-reviser` subagent with the paths of `review.md`, `review.json`, and the original item (from the run's `meta.json` `target`). On other hosts, make the same edits yourself under the same rules as the reviser (`agents/council-reviser.md`).
+   3. Write the next round: `council packet --run <run-id>`. It refuses when the run is at its round limit.
    4. Repeat steps 3 to 5 for the new round.
 8. Report.
 

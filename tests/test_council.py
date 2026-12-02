@@ -25,7 +25,8 @@ BYPASS = ("--always-approve", "--force", "--yolo", "danger-full-access",
 
 REVIEW = {
     "verdict": "revise",
-    "dimensions": [{"id": "goal", "score": 4}, {"id": "feasibility", "score": 2}],
+    "dimensions": [{"id": d, "score": s} for d, s in
+                   (("goal", 4), ("feasibility", 2), ("completeness", 4), ("risk", 2), ("scope", 4), ("verification", 2))],
     "findings": [{"id": "F1", "severity": "blocker", "dimension": "feasibility",
                   "location": "plan.md:3", "evidence": "\"step two\"", "recommendation": "Fix step two."}],
     "not_verified": [],
@@ -100,6 +101,17 @@ class Parsing(unittest.TestCase):
         self.assertEqual(council.verdict_for(75, 0, 70), "pass")
         self.assertEqual(council.verdict_for(40, 0, 70), "fail")
         self.assertEqual(council.verdict_for(None, 0, 70), "fail")
+
+    def test_validate_needs_every_rubric_id_once(self):
+        ids = council.rubric_ids("plan")
+        self.assertEqual(ids, ["goal", "feasibility", "completeness", "risk", "scope", "verification"])
+        self.assertEqual(council.validate_review(REVIEW, ids), [])
+        short = dict(REVIEW, dimensions=REVIEW["dimensions"][:2])
+        self.assertTrue(any("missing rubric ids" in e for e in council.validate_review(short, ids)))
+        twice = dict(REVIEW, dimensions=REVIEW["dimensions"] + REVIEW["dimensions"][:1])
+        self.assertTrue(any("repeated" in e for e in council.validate_review(twice, ids)))
+        for kind in council.TYPES:
+            self.assertGreaterEqual(len(council.rubric_ids(kind)), 5, kind)
 
     def test_validate_drops_finding_without_evidence(self):
         bad = json.loads(json.dumps(REVIEW))
@@ -257,8 +269,44 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["round"], 2)
 
+        # round 2 with the same score and blockers stops: no improvement
+        r2 = self.proj / ".council" / "runs" / run / "r2"
+        (r2 / "review.json").write_text(json.dumps(REVIEW))
+        code, out, err = self.council("verdict", run)
+        self.assertEqual(code, 0, err)
+        verdict = json.loads(out)
+        self.assertTrue(verdict["stop"])
+        self.assertEqual(verdict["stop_reason"], "no improvement since the last round")
+        self.assertEqual(verdict["delta"], 0)
+
         # the item itself is untouched by the seats
         self.assertEqual((self.proj / "plans" / "plan.md").read_text(), "# Plan\n\n1. step one\n2. step two\n")
+
+    def test_max_rounds_reaches_the_stop_rule(self):
+        _, out, _ = self.council("packet", "plans/plan.md", "--max-rounds", "1")
+        info = json.loads(out)
+        self.assertEqual(info["max_rounds"], 1)
+        (self.proj / info["packet"]).parent.joinpath("review.json").write_text(json.dumps(REVIEW))
+        _, out, _ = self.council("verdict", info["run"])
+        self.assertEqual(json.loads(out)["stop_reason"], "round limit (1)")
+        code, _, err = self.council("packet", "--run", info["run"])
+        self.assertNotEqual(code, 0)
+        self.assertIn("round limit", err)
+
+    def test_every_external_seat_failed_exits_nonzero_even_with_native(self):
+        self.env["COUNCIL_HOST"] = "claude-code"
+        _, out, _ = self.council("packet", "plans/plan.md")
+        code, out, _ = self.council("run", json.loads(out)["run"], "--seats", "grok,claude")
+        self.assertEqual(code, 2)  # grok gives only a progress line; the native seat does not count
+
+    def test_seat_answers_appear_only_after_the_round(self):
+        _, out, _ = self.council("packet", "plans/plan.md")
+        info = json.loads(out)
+        self.council("run", info["run"], "--seats", "codex")
+        self.council("run", info["run"], "--seats", "grok")
+        seats = json.loads((self.proj / info["packet"]).parent.joinpath("seats.json").read_text())
+        self.assertEqual([s["seat"] for s in seats], ["codex", "grok"])  # a rerun keeps earlier seats
+        self.assertTrue((self.proj / info["seats_dir"] / "codex.review.md").is_file())
 
     def test_api_key_skips_the_seat(self):
         self.env["ANTHROPIC_API_KEY"] = "x"
@@ -301,7 +349,7 @@ class EndToEnd(unittest.TestCase):
         code, out, err = self.council("packet", str(outside))
         self.assertEqual(code, 0, err)
         packet = (self.proj / json.loads(out)["packet"]).read_text()
-        self.assertIn("This is a copy of", packet)
+        self.assertIn("This is a snapshot of", packet)
 
     def test_native_claude_seat_on_claude_code(self):
         self.env["COUNCIL_HOST"] = "claude-code"

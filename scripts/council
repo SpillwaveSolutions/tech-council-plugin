@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
@@ -300,9 +301,19 @@ def verdict_for(score: int | None, blockers: int, pass_score: int) -> str:
     return "fail" if score < 50 else "revise"
 
 
-def validate_review(review: dict) -> list[str]:
-    """Hand check of schemas/review.schema.json (stdlib has no JSON Schema validator)."""
+def validate_review(review: dict, ids: list[str] | None = None) -> list[str]:
+    """Hand check of schemas/review.schema.json (stdlib has no JSON Schema validator).
+    With ids, every rubric dimension must be scored exactly once: dropping a low
+    dimension would raise the score."""
     errors = []
+    if ids is not None and isinstance(review.get("dimensions"), list):
+        seen = [d.get("id") for d in review["dimensions"] if isinstance(d, dict)]
+        missing = [i for i in ids if i not in seen]
+        extra = sorted({str(i) for i in seen if seen.count(i) > 1 or i not in ids})
+        if missing:
+            errors.append(f"dimensions missing rubric ids: {', '.join(missing)}")
+        if extra:
+            errors.append(f"dimensions repeated or not in the rubric: {', '.join(extra)}")
     if review.get("verdict") not in VERDICTS:
         errors.append(f"verdict must be one of {VERDICTS}")
     dims = review.get("dimensions")
@@ -382,6 +393,13 @@ def pin_item(kind: str, target: str, root: Path, rdir: Path, meta: dict) -> dict
                 raise SystemExit(f"gh pr view {number} failed: {view.stderr.strip()}")
             meta["pr"] = json.loads(view.stdout)
         pr = meta["pr"]
+        note = "Review the diff. The repository checkout is the current directory."
+        local_head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
+                                    capture_output=True, text=True).stdout.strip()
+        if local_head != pr["headRefOid"]:
+            note = (f"The local checkout is at {local_head[:12] or 'no commit'}, not the PR head "
+                    f"{pr['headRefOid'][:12]}. Judge the change from the diff only. Files in the "
+                    "checkout can differ from the PR.")
         if meta["round"] == 1:
             diff = subprocess.run(["gh", "pr", "diff", number], cwd=root, capture_output=True, text=True)
             if diff.returncode != 0:
@@ -394,7 +412,7 @@ def pin_item(kind: str, target: str, root: Path, rdir: Path, meta: dict) -> dict
         (rdir / "item.diff").write_text(text)
         (rdir / "pr.md").write_text(f"# {pr['title']}\n\n{pr['url']}\n\n{pr.get('body') or ''}\n")
         return {"paths": [rel(rdir / "item.diff", root), rel(rdir / "pr.md", root)], "revision": rev,
-                "note": "Review the diff. The repository checkout is the current directory."}
+                "note": note}
     if kind == "change":
         base, _, head = target.partition("...")
         head = head or "HEAD"
@@ -418,12 +436,12 @@ def pin_item(kind: str, target: str, root: Path, rdir: Path, meta: dict) -> dict
     if not path.is_file():
         raise SystemExit(f"not a file: {path}")
     data = path.read_bytes()
-    shown = path
-    if not is_inside(path, root):  # plan-mode CLIs only read inside --cwd: copy the item in
-        shown = rdir / f"item{path.suffix}"
-        shown.write_bytes(data)
+    # Snapshot the item: the hash then binds what the seats read, even if the file changes
+    # during the run. The copy also puts an outside item inside --cwd for plan-mode CLIs.
+    shown = rdir / f"item{path.suffix}"
+    shown.write_bytes(data)
     return {"paths": [rel(shown, root)], "revision": f"sha256 {sha_short(data)} of {path}",
-            "note": "" if shown == path else f"This is a copy of {path}."}
+            "note": f"This is a snapshot of {path}. Other files in the project give context."}
 
 
 def is_inside(path: Path, root: Path) -> bool:
@@ -436,6 +454,13 @@ def is_inside(path: Path, root: Path) -> bool:
 
 def rel(path: Path, root: Path) -> str:
     return os.path.relpath(path.resolve(), root.resolve())
+
+
+RUBRIC_ID = re.compile(r"^\|\s*`([a-z_]+)`\s*\|", re.M)
+
+
+def rubric_ids(kind: str) -> list[str]:
+    return RUBRIC_ID.findall((PLUGIN_ROOT / "rubrics" / f"{kind}.md").read_text())
 
 
 def rubric_text(kind: str) -> str:
@@ -452,6 +477,7 @@ You are one independent, read-only seat on a review council. Other seats are
 models from other vendors. You do not see their answers and they do not see yours.
 
 This is a review-only pass. Do not create, edit, move, or delete any file.
+Do not open any file under `.council/` except this packet and the item paths below.
 Do not commit, push, comment, or run anything that changes state.
 Print your whole answer to standard output.
 
@@ -566,8 +592,8 @@ def cmd_packet(args) -> int:
     cfg = load_config(root, args)
     if args.run:
         rundir, meta = load_meta(root, args.run)
-        if meta["round"] >= cfg["max_rounds"]:
-            raise SystemExit(f"run {args.run} is at the round limit ({cfg['max_rounds']})")
+        if meta["round"] >= meta.get("max_rounds", cfg["max_rounds"]):
+            raise SystemExit(f"run {args.run} is at the round limit ({meta.get('max_rounds', cfg['max_rounds'])})")
         meta["round"] += 1
     else:
         if not args.target:
@@ -580,7 +606,10 @@ def cmd_packet(args) -> int:
         rundir = runs_dir(root) / run_id
         meta = {"run": run_id, "type": kind, "target": args.target, "round": 1,
                 "context": args.context or "", "created": dt.datetime.now().astimezone().isoformat(),
+                "max_rounds": max(1, min(args.max_rounds or cfg["max_rounds"], HARD_MAX_ROUNDS)),
                 "history": []}
+    meta.setdefault("max_rounds", cfg["max_rounds"])  # runs started before --max-rounds existed
+    cfg["max_rounds"] = meta["max_rounds"]
     rdir = round_dir(rundir, meta["round"])
     (rdir / "seats").mkdir(parents=True, exist_ok=True)
     item = pin_item(meta["type"], meta["target"], root, rdir, meta)
@@ -648,15 +677,27 @@ def cmd_run(args) -> int:
     packet, seats_dir = rdir / "packet.md", rdir / "seats"
     native = cfg["host"] == "claude-code" and not args.no_native
     external = [s for s in cfg["seats"] if not (native and s == "claude")]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(external))) as pool:
-        results = list(pool.map(lambda s: run_seat(s, cfg, root, packet, seats_dir, args.allow_api_key, args.trust_project), external))
+    # Seats write to a staging folder outside the project, and the answers move into seats/
+    # only after every seat has finished. A seat cannot read a peer's answer mid-round.
+    with tempfile.TemporaryDirectory(prefix="council-") as staging:
+        stage = Path(staging)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(external))) as pool:
+            results = list(pool.map(lambda s: run_seat(s, cfg, root, packet, stage, args.allow_api_key,
+                                                       args.trust_project), external))
+        for f in stage.iterdir():
+            shutil.move(str(f), str(seats_dir / f.name))
     if native and "claude" in cfg["seats"]:
         results.append({"seat": "claude", "model": cfg["models"]["claude"], "status": "native",
                         "detail": f"host runs the council-judge subagent; save its answer to {rel(seats_dir / ('claude' + REVIEW_SUFFIX), root)}"})
-    (rdir / "seats.json").write_text(json.dumps(results, indent=2) + "\n")
+    seats_file = rdir / "seats.json"
+    earlier = json.loads(seats_file.read_text()) if seats_file.is_file() else []
+    ran = {r["seat"] for r in results}
+    seats_file.write_text(json.dumps([r for r in earlier if r["seat"] not in ran] + results, indent=2) + "\n")
     print(json.dumps(results, indent=2))
-    usable = [r for r in results if r["status"] in ("ok", "unstructured", "native")]
-    return 0 if usable else 2
+    # Exit 2 when every external seat failed, even if a native seat is still to come.
+    if external and not [r for r in results if r["status"] in ("ok", "unstructured")]:
+        return 2
+    return 0
 
 
 def seat_summary(seats_dir: Path) -> list[dict]:
@@ -759,11 +800,12 @@ def cmd_verdict(args) -> int:
     if not path.is_file():
         raise SystemExit(f"no consolidated review at {rel(path, root)}")
     review = json.loads(path.read_text())
-    errors = validate_review(review)
+    errors = validate_review(review, rubric_ids(meta["type"]))
     score, blockers = score_of(review), blockers_of(review)
     verdict = verdict_for(score, blockers, cfg["pass_score"])
     previous = next((h for h in reversed(meta["history"]) if h["round"] < meta["round"]), None)
-    stop, reason = decide_stop(verdict, score, blockers, previous, meta["round"], cfg["max_rounds"], errors)
+    stop, reason = decide_stop(verdict, score, blockers, previous, meta["round"],
+                               meta.get("max_rounds", cfg["max_rounds"]), errors)
     entry = {"round": meta["round"], "score": score, "blockers": blockers, "verdict": verdict,
              "revision": meta["revisions"][-1]}
     meta["history"] = [h for h in meta["history"] if h["round"] != meta["round"]] + [entry]
@@ -807,6 +849,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--type", choices=TYPES)
     p.add_argument("--run", help="write the next round of this run")
     p.add_argument("--context", help="one line of context for the seats, for example the goal")
+    p.add_argument("--max-rounds", type=int, help="rounds for this run with --apply (1 to 3)")
     p = common(sub.add_parser("run"))
     p.add_argument("run")
     p.add_argument("--no-native", action="store_true", help="run the claude seat by CLI even on Claude Code")

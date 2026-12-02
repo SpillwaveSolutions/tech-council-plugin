@@ -1,0 +1,28 @@
+{
+  "name": "tech-council",
+  "version": "0.1.0",
+  "description": "Tech council: Codex, Grok Build, and an Opus judge grade a plan, PR, diff, code base, article, chapter, document, or slides read-only against a rubric. One consolidated review, and an optional fix-and-rejudge loop of up to 3 rounds.",
+  "author": {
+    "name": "Rick Hightower",
+    "url": "https://github.com/RichardHightower"
+  },
+  "homepage": "https://github.com/SpillwaveSolutions/tech-council-plugin",
+  "repository": "https://github.com/SpillwaveSolutions/tech-council-plugin",
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "plan-review",
+    "llm-judge",
+    "rubric",
+    "council",
+    "agent-plugins",
+    "claude-code",
+    "grok-build",
+    "codex",
+    "cursor",
+    "opencode"
+  ],
+  "skills": "skills/",
+  "commands": "commands/",
+  "agents": ".opencode/agent/"
+}

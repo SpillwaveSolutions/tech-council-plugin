@@ -1,0 +1,25 @@
+{
+  "seats": ["codex", "grok", "claude"],
+  "effort": "high",
+  "pass_score": 70,
+  "max_rounds": 3,
+  "timeout_seconds": 1200,
+  "models": {
+    "claude": "claude-opus-5-5",
+    "codex": "gpt-6.2-sol",
+    "grok": "grok-4.7",
+    "agy": "gemini-4-neon-high",
+    "cursor-agent": "",
+    "opencode": "",
+    "gemini": "",
+    "qwen": "",
+    "pi": ""
+  },
+  "host_models": {
+    "claude-code": "claude-opus-5-5",
+    "codex": "gpt-6.2-sol",
+    "grok-build": "grok-4.7",
+    "cursor": "",
+    "opencode": ""
+  }
+}

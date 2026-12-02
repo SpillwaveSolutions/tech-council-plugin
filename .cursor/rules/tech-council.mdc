@@ -1,0 +1,11 @@
+---
+description: Tech council review (read-only multi-vendor judges)
+alwaysApply: false
+---
+
+When the user asks for a council review, a second opinion, or a grade on a plan, PR, diff, code base, article, chapter, document, or slides, follow `skills/council/SKILL.md`.
+
+- Run `scripts/council` from the plugin directory. It adds the read-only switch for each judge CLI.
+- Never add a bypass flag to a judge (`--force`, `--yolo`, `--always-approve`, `danger-full-access`).
+- Judges are independent. Give each one only the packet path.
+- The council never commits, pushes, comments on a PR, merges, or publishes.

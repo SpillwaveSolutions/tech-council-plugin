@@ -69,7 +69,7 @@ Every seat runs read-only. The script adds the switch, and the tests fail if a s
 | Seat | CLI | Read-only switch | Default model |
 | --- | --- | --- | --- |
 | `codex` (default) | `codex exec` | `-s read-only` (OS sandbox) | `gpt-6.2-sol` |
-| `grok` (default) | `grok` | `--permission-mode plan --disable-web-search` | `grok-4.7` |
+| `grok` (default) | `grok` | `--permission-mode plan`, `--tools read_file,grep,list_dir`, `--disable-web-search` | `grok-4.7` |
 | `claude` (default) | `council-judge` subagent, or `claude -p` | tools `Read`, `Grep`, `Glob`, plan mode, user settings only | `claude-opus-5-5` |
 | `agy` | Antigravity `agy -p` | `--mode plan --sandbox` (experimental) | `gemini-4-neon-high` |
 | `cursor-agent` | `cursor-agent -p` | `--mode ask --sandbox enabled`, no `--trust` | CLI default |

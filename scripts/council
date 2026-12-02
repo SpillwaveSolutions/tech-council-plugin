@@ -157,8 +157,10 @@ def a_codex(pointer, model, effort, root, out):
 
 def a_grok(pointer, model, effort, root, out):
     # Known flags only: grok treats unknown words as a prompt. -p must be last.
+    # --tools: read tools only. In a headless plan-mode run, a blocked shell call ends
+    # the run with no review (live run, 2026-12-02), so grok must not have the shell tool.
     return (["grok", *_m("-m", model), "--reasoning-effort", effort,
-             "--permission-mode", "plan", "--disable-web-search",
+             "--permission-mode", "plan", "--tools", "read_file,grep,list_dir", "--disable-web-search",
              "--output-format", "json", "--cwd", str(root), "-p", pointer], None)
 
 

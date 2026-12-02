@@ -59,6 +59,7 @@ class Adapters(unittest.TestCase):
         argv, _ = council.a_grok("p", "grok-4.7", "high", Path("/proj"), Path("/o"))
         self.assertEqual(argv[-2:], ["-p", "p"])
         self.assertIn("--disable-web-search", argv)
+        self.assertEqual(argv[argv.index("--tools") + 1], "read_file,grep,list_dir")
 
     def test_no_seat_trusts_or_loads_the_project_config(self):
         cursor, _ = council.a_cursor("p", "", "high", Path("/proj"), Path("/o"))

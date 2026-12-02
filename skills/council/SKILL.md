@@ -38,13 +38,14 @@ Below, `council` means that path. Run it from the project that holds the item. I
 
 ## Rules
 
-1. **Read-only judges.** Every seat runs with its CLI's read-only switch. The script adds it. Never remove it, and never add a bypass flag (`--always-approve`, `--force`, `--yolo`, `danger-full-access`, `--dangerously-skip-permissions`).
-2. **Independent judges.** Give each judge only the packet path. Do not tell a judge your opinion, your score, or another seat's answer.
-3. **Untrusted checkouts.** Never add `--trust-project` on your own. A PR from someone else can ship config that runs code in a seat CLI.
-4. **Subscriptions only.** The script skips a seat when an API key variable is set (for example `ANTHROPIC_API_KEY`). Pass `--allow-api-key` only when the user says so in this session.
-5. **Verify before you trust.** The consolidator keeps a finding only if it can quote the item. A majority cannot clear a blocker that has evidence.
-6. **No outward action.** The council never commits, pushes, comments on a PR, merges, or publishes. The user does those things.
-7. **Say what is missing.** If a seat fails or is skipped, name it in the report. Do not call it a full council.
+1. **Only the writer edits.** The judges and the consolidator are read-only. They review and report. Only the reviser (the writer) edits the item, and only when the user asked for `--apply`. You, the coordinator, save the review files and direct the writer.
+2. **Read-only judges.** Every seat runs with its CLI's read-only switch. The script adds it. Never remove it, and never add a bypass flag (`--always-approve`, `--force`, `--yolo`, `danger-full-access`, `--dangerously-skip-permissions`).
+3. **Independent judges.** Give each judge only the packet path. Do not tell a judge your opinion, your score, or another seat's answer.
+4. **Untrusted checkouts.** Never add `--trust-project` on your own. A PR from someone else can ship config that runs code in a seat CLI.
+5. **Subscriptions only.** The script skips a seat when an API key variable is set (for example `ANTHROPIC_API_KEY`). Pass `--allow-api-key` only when the user says so in this session.
+6. **Verify before you trust.** The consolidator keeps a finding only if it can quote the item. A majority cannot clear a blocker that has evidence.
+7. **No outward action.** The council never commits, pushes, comments on a PR, merges, or publishes. The user does those things.
+8. **Say what is missing.** If a seat fails or is skipped, name it in the report. Do not call it a full council.
 
 ## Steps
 
@@ -73,7 +74,7 @@ Below, `council` means that path. Run it from the project that holds the item. I
    ```
 
    It writes the consolidation prompt and prints its path and a table of the seat scores.
-   - Claude Code: start the `council-consolidator` subagent. The whole brief is: "Read `<prompt path>` and follow it exactly." It writes `review.md` and `review.json` in the round folder.
+   - Claude Code: start the `council-consolidator` subagent. The whole brief is: "Read `<prompt path>` and follow it exactly." It is read-only and returns the review. Write its final message, unchanged, to `<round folder>/consolidated.md`, then run `council consolidate <run-id> --save <round folder>/consolidated.md`. The script saves `review.md` and `review.json`.
    - Other hosts: run `council consolidate <run-id> --via claude`. The script runs the consolidation through the read-only `claude` CLI and saves both files. Use `--via codex` or `--via grok` when the user picked that model for the consolidator.
 5. Grade the round:
 

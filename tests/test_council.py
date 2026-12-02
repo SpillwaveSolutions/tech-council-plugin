@@ -238,6 +238,14 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue((rdir / "review.json").is_file())
         self.assertIn("grok: failed", (rdir / "consolidate.md").read_text())
 
+        # a subagent's printed answer saves the same way
+        (rdir / "review.json").unlink()
+        (rdir / "consolidated.md").write_text(REVIEW_TEXT)
+        code, out, err = self.council("consolidate", run, "--save", str(rdir / "consolidated.md"))
+        self.assertEqual(code, 0, err)
+        self.assertTrue((rdir / "review.json").is_file())
+        self.assertNotIn("Write `", (rdir / "consolidate.md").read_text())
+
         code, out, err = self.council("verdict", run)
         self.assertEqual(code, 0, err)
         verdict = json.loads(out)
@@ -269,6 +277,12 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(json.loads(out)[0]["status"], "skipped")
         _, out, _ = self.council("run", run, "--seats", "gemini", "--trust-project")
         self.assertEqual(json.loads(out)[0]["status"], "ok")
+
+    def test_only_the_reviser_can_edit(self):
+        for agent in ("council-judge", "council-consolidator"):
+            head = (ROOT / "agents" / f"{agent}.md").read_text().split("---")[1]
+            tools = next(line for line in head.splitlines() if line.startswith("tools:"))
+            self.assertNotRegex(tools, r"Write|Edit|Bash", agent)
 
     def test_only_isolated_seats_run_without_trust(self):
         self.assertEqual(set(council.ADAPTERS) - council.NEEDS_TRUSTED_PROJECT, {"codex", "grok", "claude"})

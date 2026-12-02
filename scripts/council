@@ -704,35 +704,44 @@ Seats that gave no review:
 
 ## Output
 
-Write `{rel(rdir / 'review.md', root)}`: verdict and score first, then blocking findings,
-other findings, disagreements and how you decided them, not verified, and the one
-change that matters most.
-Then write `{rel(rdir / 'review.json', root)}` with the same shape as the packet's json block,
-plus `"seats": [<seat names you used>]`, `"missing_seats": [...]`, and for each finding
-`"raised_by": [<seat names>]`. Write nothing else.
+You are read-only. Do not create, edit, or delete any file. Print the whole review:
+
+1. The review in markdown: verdict and score first, then blocking findings, other
+   findings, disagreements and how you decided them, not verified, and the one change
+   that matters most.
+2. Last, one fenced `json` block with the same shape as the packet's json block, plus
+   `"seats": [<seat names you used>]`, `"missing_seats": [...]`, and for each finding
+   `"raised_by": [<seat names>]`.
+
+The coordinator saves your answer.
 """
     out = rdir / "consolidate.md"
     out.write_text(prompt)
     report = {"prompt": rel(out, root), "seats": rows, "missing": missing}
+    # The consolidator is read-only like every judge: it prints, and the coordinator
+    # (this script) saves review.md and review.json. Only the reviser edits anything.
     if args.via:
         if args.via not in ADAPTERS:
             raise SystemExit(f"unknown seat {args.via}")
-        # A read-only CLI cannot write files: it prints, and this script saves the result.
-        printed = prompt.replace("Write `", "Print the content of `").replace("Write nothing else.",
-                                                                                  "Print the review markdown, then the json block.")
-        (rdir / "consolidate-print.md").write_text(printed)
-        res = run_seat(args.via, cfg, root, rdir / "consolidate-print.md", rdir, args.allow_api_key,
-                       args.trust_project)
-        produced = rdir / f"{args.via}.md"
-        if res["status"] != "ok":
-            print(json.dumps({**report, "via": res}, indent=2))
-            return 2
-        text = produced.read_text()
-        (rdir / "review.md").write_text(JSON_BLOCK.sub("", text).strip() + "\n")
-        (rdir / "review.json").write_text(json.dumps(parse_review(text), indent=2) + "\n")
+        res = run_seat(args.via, cfg, root, out, rdir, args.allow_api_key, args.trust_project)
         report["via"] = res
+        if res["status"] != "ok":
+            print(json.dumps(report, indent=2))
+            return 2
+        report["saved"] = save_review((rdir / f"{args.via}.md").read_text(), rdir, root)
+    elif args.save:
+        report["saved"] = save_review(Path(args.save).read_text(), rdir, root)
     print(json.dumps(report, indent=2))
-    return 0
+    return 0 if args.via or not args.save or report["saved"]["json"] else 2
+
+
+def save_review(text: str, rdir: Path, root: Path) -> dict:
+    """Split the consolidator's printed answer into review.md and review.json."""
+    review = parse_review(text)
+    (rdir / "review.md").write_text(JSON_BLOCK.sub("", text).strip() + "\n")
+    if review is not None:
+        (rdir / "review.json").write_text(json.dumps(review, indent=2) + "\n")
+    return {"md": rel(rdir / "review.md", root), "json": rel(rdir / "review.json", root) if review else None}
 
 
 def cmd_verdict(args) -> int:
@@ -800,6 +809,7 @@ def main(argv: list[str] | None = None) -> int:
     p = common(sub.add_parser("consolidate"))
     p.add_argument("run")
     p.add_argument("--via", help="run the consolidation with this seat's CLI and save the result")
+    p.add_argument("--save", metavar="FILE", help="save a consolidator answer (printed by a subagent) as the review")
     p.add_argument("--allow-api-key", action="store_true")
     p.add_argument("--trust-project", action="store_true")
     p = common(sub.add_parser("verdict"))

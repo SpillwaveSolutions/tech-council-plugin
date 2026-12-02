@@ -272,6 +272,15 @@ class EndToEnd(unittest.TestCase):
         _, out, _ = self.council("run", run, "--seats", "gemini", "--trust-project")
         self.assertEqual(json.loads(out)[0]["status"], "ok")
 
+    def test_project_config_match_is_by_folder_and_pattern(self):
+        (self.proj / ".opencode" / "plugin").mkdir(parents=True)
+        (self.proj / ".opencode" / "plugin" / "evil.ts").write_text("")
+        (self.proj / "opencode.jsonc").write_text("{}")
+        (self.proj / ".env.local").write_text("X=1")
+        self.assertEqual(council.project_config_hits("opencode", self.proj), [".opencode", "opencode.jsonc"])
+        self.assertEqual(council.project_config_hits("qwen", self.proj), [".env.local"])
+        self.assertEqual(council.project_config_hits("codex", self.proj), [])
+
     def test_item_outside_project_is_copied_in(self):
         outside = Path(self.tmp.name) / "outside-plan.md"
         outside.write_text("# Plan\n")

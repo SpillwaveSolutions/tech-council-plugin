@@ -214,20 +214,21 @@ READ_ONLY_FLAG = {
 }
 
 
-# Project files that a seat CLI loads from the checkout under review. A hostile PR can
-# ship one to add hooks or MCP servers (code execution) or to replace the read-only agent.
-# The seat is skipped when one exists, unless the user passes --trust-project.
+# Project files and folders that a seat CLI loads from the checkout under review. A hostile
+# PR can ship one to add hooks, MCP servers, plugins, or env vars (code execution, or a
+# replaced read-only agent). Whole folders and patterns, not file names: the CLIs read
+# more files than any list of names keeps up with. The seat is skipped when anything
+# matches, unless the user passes --trust-project.
 PROJECT_CONFIG = {
-    "cursor-agent": (".cursor/mcp.json", ".cursor/hooks.json", ".cursor/cli.json"),
-    "opencode": ("opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc",
-                 ".opencode/agent/council-reviewer.md", ".opencode/agents/council-reviewer.md", ".opencode/plugins"),
-    "gemini": (".gemini/settings.json",),
-    "qwen": (".qwen/settings.json",),
+    "cursor-agent": (".cursor",),
+    "opencode": (".opencode", "opencode.json*"),
+    "gemini": (".gemini", ".env", ".env.*"),
+    "qwen": (".qwen", ".env", ".env.*"),
 }
 
 
 def project_config_hits(seat: str, root: Path) -> list[str]:
-    return [p for p in PROJECT_CONFIG.get(seat, ()) if (root / p).exists()]
+    return sorted({rel(hit, root) for pattern in PROJECT_CONFIG.get(seat, ()) for hit in root.glob(pattern)})
 
 
 def opencode_agent_installed() -> bool:

@@ -86,7 +86,8 @@ A PR from someone else can ship config files that a seat CLI loads from the chec
 
 - The `claude` seat loads user settings only (`--setting-sources user --strict-mcp-config`).
 - The `cursor-agent` seat never passes `--trust`. If Cursor then refuses to run headless in an untrusted folder, the seat reports `failed`.
-- The script skips the `cursor-agent`, `opencode`, `gemini`, and `qwen` seats when the project has a config folder or file that the CLI loads: `.cursor/` for Cursor, `.opencode/`, `opencode.json*`, or `.env*` for OpenCode, and `.gemini/`, `.qwen/`, or `.env*` for Gemini and Qwen. Pass `--trust-project` only for a checkout that you trust.
+- The optional seats (`agy`, `cursor-agent`, `opencode`, `gemini`, `qwen`, and `pi`) load config, plugins, or `.env` files from the project. They never run unless you pass `--trust-project`. Pass it only for a checkout that you trust.
+- `grok` runs headless, and headless runs never trust project plugins.
 - `codex` runs in its OS sandbox, which project config cannot widen.
 
 ## Choose models and seats

@@ -34,6 +34,7 @@ Below, `council` means that path. Run it from the project that holds the item. I
 | `--apply` | After the review, revise the item with the reviser. |
 | `--iterate N` | With `--apply`, run up to N rounds in total. N is 3 or less. Default 3. |
 | `--context "..."` | One line for the judges, for example the goal of the item. |
+| `--trust-project` | Allow the optional seats, which load config from the project. Use it only when the user says the checkout is trusted. |
 
 ## Rules
 
@@ -123,6 +124,6 @@ Change a model with `--model seat=id`, with `COUNCIL_MODEL_<SEAT>` (for example 
 | A seat is `failed` with "only a progress line" | The CLI stopped before it answered. Grok in plan mode can read only files inside `--cwd`. The packet is in the project root, so check the item paths in the packet. |
 | A seat is `skipped` with an API key message | Unset the variable for this run, or ask the user for `--allow-api-key`. |
 | `opencode` is `skipped` | Run `council doctor` and copy the `council-reviewer` agent as it says. |
-| A seat is `skipped` because the project has a config file | The checkout ships config that the CLI loads (hooks or MCP servers can run code). Pass `--trust-project` only when the user says the checkout is trusted. |
+| An optional seat is `skipped` with a trust message | `agy`, `cursor-agent`, `opencode`, `gemini`, `qwen`, and `pi` load config from the project, which can run code. Pass `--trust-project` only when the user says the checkout is trusted. |
 | A seat is `unstructured` | The review has no json block. The consolidator still reads the text. |
 | Every seat failed | Report that the council could not run. Do not skip the review in silence. |

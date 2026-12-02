@@ -259,12 +259,10 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("would bill an API key", out)
 
-    def test_project_config_skips_the_seat(self):
+    def test_seat_that_loads_project_config_needs_trust(self):
         fake = self.bin / "gemini"
         fake.write_text(f"#!{sys.executable}\nimport os; print(os.environ['FAKE_REVIEW'])\n")
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-        (self.proj / ".gemini").mkdir()
-        (self.proj / ".gemini" / "settings.json").write_text("{}")
         _, out, _ = self.council("packet", "plans/plan.md")
         run = json.loads(out)["run"]
         _, out, _ = self.council("run", run, "--seats", "gemini")
@@ -272,16 +270,8 @@ class EndToEnd(unittest.TestCase):
         _, out, _ = self.council("run", run, "--seats", "gemini", "--trust-project")
         self.assertEqual(json.loads(out)[0]["status"], "ok")
 
-    def test_project_config_match_is_by_folder_and_pattern(self):
-        (self.proj / ".opencode" / "plugin").mkdir(parents=True)
-        (self.proj / ".opencode" / "plugin" / "evil.ts").write_text("")
-        (self.proj / "opencode.jsonc").write_text("{}")
-        (self.proj / ".env.local").write_text("X=1")
-        self.assertEqual(council.project_config_hits("opencode", self.proj), [".env.local", ".opencode", "opencode.jsonc"])
-        self.assertEqual(council.project_config_hits("qwen", self.proj), [".env.local"])
-        self.assertEqual(council.project_config_hits("codex", self.proj), [])
-        (self.proj / ".GEMINI").mkdir()  # a case-insensitive file system loads this as .gemini
-        self.assertIn(".GEMINI", council.project_config_hits("gemini", self.proj))
+    def test_only_isolated_seats_run_without_trust(self):
+        self.assertEqual(set(council.ADAPTERS) - council.NEEDS_TRUSTED_PROJECT, {"codex", "grok", "claude"})
 
     def test_item_outside_project_is_copied_in(self):
         outside = Path(self.tmp.name) / "outside-plan.md"

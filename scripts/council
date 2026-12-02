@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import datetime as dt
-import fnmatch
 import hashlib
 import json
 import os
@@ -215,24 +214,12 @@ READ_ONLY_FLAG = {
 }
 
 
-# Project files and folders that a seat CLI loads from the checkout under review. A hostile
-# PR can ship one to add hooks, MCP servers, plugins, or env vars (code execution, or a
-# replaced read-only agent). Whole folders and patterns, not file names: the CLIs read
-# more files than any list of names keeps up with. The seat is skipped when anything
-# matches, unless the user passes --trust-project.
-PROJECT_CONFIG = {
-    "cursor-agent": (".cursor",),
-    "opencode": (".opencode", "opencode.json*", ".env", ".env.*"),  # Bun autoloads .env
-    "gemini": (".gemini", ".env", ".env.*"),
-    "qwen": (".qwen", ".env", ".env.*"),
-}
-
-
-def project_config_hits(seat: str, root: Path) -> list[str]:
-    """Top-level names only, matched without case: macOS loads `.OpenCode` as `.opencode`."""
-    patterns = [p.lower() for p in PROJECT_CONFIG.get(seat, ())]
-    with os.scandir(root) as entries:
-        return sorted(e.name for e in entries if any(fnmatch.fnmatchcase(e.name.lower(), p) for p in patterns))
+# Seats whose CLI loads config, plugins, hooks, or .env files from the checkout under
+# review (code execution for a hostile PR). A list of file names cannot keep up with
+# what these CLIs load, so they never run in a project unless the user passes
+# --trust-project. codex (OS sandbox), claude (user settings only), and grok (headless
+# runs never trust project plugins) do not need it.
+NEEDS_TRUSTED_PROJECT = {"agy", "cursor-agent", "opencode", "gemini", "qwen", "pi"}
 
 
 def opencode_agent_installed() -> bool:
@@ -612,10 +599,9 @@ def run_seat(seat: str, cfg: dict, root: Path, packet: Path, seats_dir: Path, al
     if keys and not allow_api_key:
         return {**result, "status": "skipped",
                 "detail": f"{', '.join(keys)} is set and would bill an API key. Unset it or pass --allow-api-key."}
-    hits = project_config_hits(seat, root)
-    if hits and not trust_project:
+    if seat in NEEDS_TRUSTED_PROJECT and not trust_project:
         return {**result, "status": "skipped",
-                "detail": f"the project has {', '.join(hits)}, which {binary} loads. "
+                "detail": f"{binary} loads config from the project. "
                           "Pass --trust-project only if you trust this checkout."}
     if seat == "opencode" and not opencode_agent_installed():
         return {**result, "status": "skipped", "detail": "council-reviewer agent not installed (see doctor)"}
@@ -810,7 +796,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("run")
     p.add_argument("--no-native", action="store_true", help="run the claude seat by CLI even on Claude Code")
     p.add_argument("--allow-api-key", action="store_true")
-    p.add_argument("--trust-project", action="store_true", help="run seats even when the project ships config they load")
+    p.add_argument("--trust-project", action="store_true", help="allow seats that load config from the project")
     p = common(sub.add_parser("consolidate"))
     p.add_argument("run")
     p.add_argument("--via", help="run the consolidation with this seat's CLI and save the result")

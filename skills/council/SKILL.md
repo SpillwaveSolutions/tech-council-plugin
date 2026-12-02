@@ -39,10 +39,11 @@ Below, `council` means that path. Run it from the project that holds the item. I
 
 1. **Read-only judges.** Every seat runs with its CLI's read-only switch. The script adds it. Never remove it, and never add a bypass flag (`--always-approve`, `--force`, `--yolo`, `danger-full-access`, `--dangerously-skip-permissions`).
 2. **Independent judges.** Give each judge only the packet path. Do not tell a judge your opinion, your score, or another seat's answer.
-3. **Subscriptions only.** The script skips a seat when an API key variable is set (for example `ANTHROPIC_API_KEY`). Pass `--allow-api-key` only when the user says so in this session.
-4. **Verify before you trust.** The consolidator keeps a finding only if it can quote the item. A majority cannot clear a blocker that has evidence.
-5. **No outward action.** The council never commits, pushes, comments on a PR, merges, or publishes. The user does those things.
-6. **Say what is missing.** If a seat fails or is skipped, name it in the report. Do not call it a full council.
+3. **Untrusted checkouts.** Never add `--trust-project` on your own. A PR from someone else can ship config that runs code in a seat CLI.
+4. **Subscriptions only.** The script skips a seat when an API key variable is set (for example `ANTHROPIC_API_KEY`). Pass `--allow-api-key` only when the user says so in this session.
+5. **Verify before you trust.** The consolidator keeps a finding only if it can quote the item. A majority cannot clear a blocker that has evidence.
+6. **No outward action.** The council never commits, pushes, comments on a PR, merges, or publishes. The user does those things.
+7. **Say what is missing.** If a seat fails or is skipped, name it in the report. Do not call it a full council.
 
 ## Steps
 
@@ -122,5 +123,6 @@ Change a model with `--model seat=id`, with `COUNCIL_MODEL_<SEAT>` (for example 
 | A seat is `failed` with "only a progress line" | The CLI stopped before it answered. Grok in plan mode can read only files inside `--cwd`. The packet is in the project root, so check the item paths in the packet. |
 | A seat is `skipped` with an API key message | Unset the variable for this run, or ask the user for `--allow-api-key`. |
 | `opencode` is `skipped` | Run `council doctor` and copy the `council-reviewer` agent as it says. |
+| A seat is `skipped` because the project has a config file | The checkout ships config that the CLI loads (hooks or MCP servers can run code). Pass `--trust-project` only when the user says the checkout is trusted. |
 | A seat is `unstructured` | The review has no json block. The consolidator still reads the text. |
 | Every seat failed | Report that the council could not run. Do not skip the review in silence. |

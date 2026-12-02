@@ -91,12 +91,17 @@ def load_config(root: Path, flags: argparse.Namespace | None = None) -> dict:
     cfg = json.loads((PLUGIN_ROOT / "config" / "defaults.json").read_text())
     local = root / ".council.json"
     if local.is_file():
+        # The checkout under review can ship this file, so it may only pick models and
+        # effort. It never changes the gate (pass_score, seats, rounds, timeout).
         user = json.loads(local.read_text())
         for key, value in user.items():
-            if isinstance(value, dict) and isinstance(cfg.get(key), dict):
-                cfg[key].update(value)
+            if key == "models" and isinstance(value, dict):
+                cfg["models"].update({k: v for k, v in value.items() if k in cfg["models"] and isinstance(v, str)})
+            elif key == "effort" and isinstance(value, str):
+                cfg["effort"] = value
             else:
-                cfg[key] = value
+                print(f"council: ignored {key!r} in {local}: a project file sets only models and effort",
+                      file=sys.stderr)
     if option("COUNCIL_SEATS"):
         cfg["seats"] = [s.strip() for s in option("COUNCIL_SEATS").split(",") if s.strip()]
     if option("COUNCIL_EFFORT"):
@@ -127,6 +132,8 @@ def load_config(root: Path, flags: argparse.Namespace | None = None) -> dict:
     if unknown:
         raise SystemExit(f"unknown seat(s): {', '.join(unknown)}. Known: {', '.join(ADAPTERS)}")
     cfg["max_rounds"] = max(1, min(int(cfg["max_rounds"]), HARD_MAX_ROUNDS))
+    cfg["pass_score"] = max(50, min(int(cfg["pass_score"]), 100))
+    cfg["timeout_seconds"] = max(60, min(int(cfg["timeout_seconds"]), 3600))
     cfg["host"] = detect_host()
     cfg["role_model"] = cfg["host_models"].get(cfg["host"], "")
     return cfg
@@ -156,8 +163,10 @@ def a_grok(pointer, model, effort, root, out):
 
 
 def a_claude(pointer, model, effort, root, out):
+    # User settings only: project .claude/settings*.json can hold hooks that run commands.
     return (["claude", "-p", *_m("--model", model), "--permission-mode", "plan",
-             "--allowedTools", "Read,Grep,Glob", "--output-format", "text"], pointer)
+             "--allowedTools", "Read,Grep,Glob", "--setting-sources", "user", "--strict-mcp-config",
+             "--output-format", "text"], pointer)
 
 
 def a_agy(pointer, model, effort, root, out):
@@ -168,7 +177,8 @@ def a_agy(pointer, model, effort, root, out):
 
 def a_cursor(pointer, model, effort, root, out):
     # Trap: --model also saves the model as the user's default, so it is empty by default.
-    return (["cursor-agent", "-p", "--trust", "--mode", "ask", "--sandbox", "enabled",
+    # No --trust: trusting the checkout under review would load its MCP servers and hooks.
+    return (["cursor-agent", "-p", "--mode", "ask", "--sandbox", "enabled",
              *_m("--model", model), "--output-format", "json", pointer], None)
 
 
@@ -202,6 +212,22 @@ READ_ONLY_FLAG = {
     "cursor-agent": "ask", "opencode": "council-reviewer", "gemini": "plan",
     "qwen": "plan", "pi": "read,grep,find,ls",
 }
+
+
+# Project files that a seat CLI loads from the checkout under review. A hostile PR can
+# ship one to add hooks or MCP servers (code execution) or to replace the read-only agent.
+# The seat is skipped when one exists, unless the user passes --trust-project.
+PROJECT_CONFIG = {
+    "cursor-agent": (".cursor/mcp.json", ".cursor/hooks.json", ".cursor/cli.json"),
+    "opencode": ("opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc",
+                 ".opencode/agent/council-reviewer.md", ".opencode/agents/council-reviewer.md", ".opencode/plugins"),
+    "gemini": (".gemini/settings.json",),
+    "qwen": (".qwen/settings.json",),
+}
+
+
+def project_config_hits(seat: str, root: Path) -> list[str]:
+    return [p for p in PROJECT_CONFIG.get(seat, ()) if (root / p).exists()]
 
 
 def opencode_agent_installed() -> bool:
@@ -571,7 +597,8 @@ def cmd_packet(args) -> int:
     return 0
 
 
-def run_seat(seat: str, cfg: dict, root: Path, packet: Path, seats_dir: Path, allow_api_key: bool) -> dict:
+def run_seat(seat: str, cfg: dict, root: Path, packet: Path, seats_dir: Path, allow_api_key: bool,
+             trust_project: bool = False) -> dict:
     binary = BINARY.get(seat, seat)
     result = {"seat": seat, "model": cfg["models"].get(seat, ""), "status": "", "detail": ""}
     if not shutil.which(binary):
@@ -580,6 +607,11 @@ def run_seat(seat: str, cfg: dict, root: Path, packet: Path, seats_dir: Path, al
     if keys and not allow_api_key:
         return {**result, "status": "skipped",
                 "detail": f"{', '.join(keys)} is set and would bill an API key. Unset it or pass --allow-api-key."}
+    hits = project_config_hits(seat, root)
+    if hits and not trust_project:
+        return {**result, "status": "skipped",
+                "detail": f"the project has {', '.join(hits)}, which {binary} loads. "
+                          "Pass --trust-project only if you trust this checkout."}
     if seat == "opencode" and not opencode_agent_installed():
         return {**result, "status": "skipped", "detail": "council-reviewer agent not installed (see doctor)"}
     out_file = seats_dir / f"{seat}.out"
@@ -620,7 +652,7 @@ def cmd_run(args) -> int:
     native = cfg["host"] == "claude-code" and not args.no_native
     external = [s for s in cfg["seats"] if not (native and s == "claude")]
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(external))) as pool:
-        results = list(pool.map(lambda s: run_seat(s, cfg, root, packet, seats_dir, args.allow_api_key), external))
+        results = list(pool.map(lambda s: run_seat(s, cfg, root, packet, seats_dir, args.allow_api_key, args.trust_project), external))
     if native and "claude" in cfg["seats"]:
         results.append({"seat": "claude", "model": cfg["models"]["claude"], "status": "native",
                         "detail": f"host runs the council-judge subagent; save its answer to {rel(seats_dir / 'claude.md', root)}"})
@@ -698,7 +730,8 @@ plus `"seats": [<seat names you used>]`, `"missing_seats": [...]`, and for each 
         printed = prompt.replace("Write `", "Print the content of `").replace("Write nothing else.",
                                                                                   "Print the review markdown, then the json block.")
         (rdir / "consolidate-print.md").write_text(printed)
-        res = run_seat(args.via, cfg, root, rdir / "consolidate-print.md", rdir, args.allow_api_key)
+        res = run_seat(args.via, cfg, root, rdir / "consolidate-print.md", rdir, args.allow_api_key,
+                       args.trust_project)
         produced = rdir / f"{args.via}.md"
         if res["status"] != "ok":
             print(json.dumps({**report, "via": res}, indent=2))
@@ -772,10 +805,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("run")
     p.add_argument("--no-native", action="store_true", help="run the claude seat by CLI even on Claude Code")
     p.add_argument("--allow-api-key", action="store_true")
+    p.add_argument("--trust-project", action="store_true", help="run seats even when the project ships config they load")
     p = common(sub.add_parser("consolidate"))
     p.add_argument("run")
     p.add_argument("--via", help="run the consolidation with this seat's CLI and save the result")
     p.add_argument("--allow-api-key", action="store_true")
+    p.add_argument("--trust-project", action="store_true")
     p = common(sub.add_parser("verdict"))
     p.add_argument("run")
 

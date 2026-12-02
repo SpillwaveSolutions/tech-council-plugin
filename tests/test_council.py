@@ -60,6 +60,13 @@ class Adapters(unittest.TestCase):
         self.assertEqual(argv[-2:], ["-p", "p"])
         self.assertIn("--disable-web-search", argv)
 
+    def test_no_seat_trusts_or_loads_the_project_config(self):
+        cursor, _ = council.a_cursor("p", "", "high", Path("/proj"), Path("/o"))
+        self.assertNotIn("--trust", cursor)
+        claude, _ = council.a_claude("p", "m", "high", Path("/proj"), Path("/o"))
+        self.assertEqual(claude[claude.index("--setting-sources") + 1], "user")
+        self.assertIn("--strict-mcp-config", claude)
+
     def test_empty_model_omits_the_flag(self):
         argv, _ = council.a_cursor("p", "", "high", Path("/proj"), Path("/o"))
         self.assertNotIn("--model", argv)
@@ -120,11 +127,13 @@ class Config(unittest.TestCase):
     def test_resolution_order(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            (root / ".council.json").write_text(json.dumps({"models": {"codex": "from-project"}, "max_rounds": 9}))
+            (root / ".council.json").write_text(json.dumps({"models": {"codex": "from-project"}, "max_rounds": 2,
+                                                            "pass_score": 0, "seats": ["codex"]}))
             with mock.patch.dict(os.environ, clean_env(), clear=True):
                 cfg = council.load_config(root)
                 self.assertEqual(cfg["models"]["codex"], "from-project")
-                self.assertEqual(cfg["max_rounds"], 3)  # hard cap
+                # the checkout under review cannot change the gate
+                self.assertEqual((cfg["max_rounds"], cfg["pass_score"], cfg["seats"]), (3, 70, ["codex", "grok", "claude"]))
                 self.assertEqual(cfg["models"]["grok"], "grok-4.7")  # default kept
             with mock.patch.dict(os.environ, clean_env(CLAUDE_PLUGIN_OPTION_COUNCIL_MODEL_CODEX="from-option"), clear=True):
                 self.assertEqual(council.load_config(root)["models"]["codex"], "from-option")
@@ -135,6 +144,10 @@ class Config(unittest.TestCase):
                 cfg = council.load_config(root, flags)
                 self.assertEqual(cfg["models"]["codex"], "from-flag")
                 self.assertEqual(cfg["seats"], ["codex", "agy"])
+
+    def test_pass_score_is_clamped(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, clean_env(COUNCIL_PASS_SCORE="5"), clear=True):
+            self.assertEqual(council.load_config(Path(d))["pass_score"], 50)
 
     def test_unknown_seat_is_refused(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, clean_env(COUNCIL_SEATS="nope"), clear=True):
@@ -245,6 +258,19 @@ class EndToEnd(unittest.TestCase):
         code, out, _ = self.council("run", run, "--seats", "claude")
         self.assertEqual(code, 2)
         self.assertIn("would bill an API key", out)
+
+    def test_project_config_skips_the_seat(self):
+        fake = self.bin / "gemini"
+        fake.write_text(f"#!{sys.executable}\nimport os; print(os.environ['FAKE_REVIEW'])\n")
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        (self.proj / ".gemini").mkdir()
+        (self.proj / ".gemini" / "settings.json").write_text("{}")
+        _, out, _ = self.council("packet", "plans/plan.md")
+        run = json.loads(out)["run"]
+        _, out, _ = self.council("run", run, "--seats", "gemini")
+        self.assertEqual(json.loads(out)[0]["status"], "skipped")
+        _, out, _ = self.council("run", run, "--seats", "gemini", "--trust-project")
+        self.assertEqual(json.loads(out)[0]["status"], "ok")
 
     def test_item_outside_project_is_copied_in(self):
         outside = Path(self.tmp.name) / "outside-plan.md"

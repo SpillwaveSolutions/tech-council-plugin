@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Security: a project `.council.json` now sets only `models` and `effort`. The pass score is clamped to 50 to 100.
+- Security: the `claude` seat loads user settings only, `cursor-agent` no longer passes `--trust`, and seats that load project config are skipped unless you pass `--trust-project`.
+
 ## 0.1.0 (2026-12-02)
 
 - Add the `council` skill and `/council` command: read-only judges (Codex, Grok Build, and an Opus subagent by default), one consolidated review, and an optional fix-and-rejudge loop of up to 3 rounds.

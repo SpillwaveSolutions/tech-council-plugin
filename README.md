@@ -70,15 +70,24 @@ Every seat runs read-only. The script adds the switch, and the tests fail if a s
 | --- | --- | --- | --- |
 | `codex` (default) | `codex exec` | `-s read-only` (OS sandbox) | `gpt-6.2-sol` |
 | `grok` (default) | `grok` | `--permission-mode plan --disable-web-search` | `grok-4.7` |
-| `claude` (default) | `council-judge` subagent, or `claude -p` | tools `Read`, `Grep`, `Glob`, plan mode | `claude-opus-5-5` |
+| `claude` (default) | `council-judge` subagent, or `claude -p` | tools `Read`, `Grep`, `Glob`, plan mode, user settings only | `claude-opus-5-5` |
 | `agy` | Antigravity `agy -p` | `--mode plan --sandbox` (experimental) | `gemini-4-neon-high` |
-| `cursor-agent` | `cursor-agent -p` | `--mode ask --sandbox enabled` | CLI default |
+| `cursor-agent` | `cursor-agent -p` | `--mode ask --sandbox enabled`, no `--trust` | CLI default |
 | `opencode` | `opencode run` | the `council-reviewer` agent denies edit, bash, and task | CLI default |
 | `gemini` | `gemini -p` | `--approval-mode plan` | CLI default |
 | `qwen` | `qwen` | `--approval-mode plan` | CLI default |
 | `pi` | `pi -p` | `--tools read,grep,find,ls --no-mcp` | CLI default |
 
 The script skips a seat when an API key variable for its vendor is set, so that a run does not bill an API key by mistake. Pass `--allow-api-key` to override.
+
+### Review untrusted code
+
+A PR from someone else can ship config files that a seat CLI loads from the checkout, such as hooks or MCP servers that run commands. The council guards against this:
+
+- The `claude` seat loads user settings only (`--setting-sources user --strict-mcp-config`).
+- The `cursor-agent` seat never passes `--trust`. If Cursor then refuses to run headless in an untrusted folder, the seat reports `failed`.
+- The script skips the `cursor-agent`, `opencode`, `gemini`, and `qwen` seats when the project has a config file that the CLI loads (for example `.cursor/mcp.json`, `opencode.json`, or `.gemini/settings.json`). Pass `--trust-project` only for a checkout that you trust.
+- `codex` runs in its OS sandbox, which project config cannot widen.
 
 ## Choose models and seats
 
@@ -87,7 +96,7 @@ Values resolve in this order. The first one set wins.
 1. Command flags: `--seats codex,grok,agy`, `--model codex=gpt-6.2-astra`, `--effort xhigh`.
 2. Environment variables: `COUNCIL_SEATS`, `COUNCIL_MODEL_<SEAT>` (for example `COUNCIL_MODEL_CURSOR_AGENT`), `COUNCIL_EFFORT`, `COUNCIL_MAX_ROUNDS`, `COUNCIL_PASS_SCORE`, `COUNCIL_ROLE_MODEL_<HOST>`.
 3. Host plugin options, for example `CLAUDE_PLUGIN_OPTION_COUNCIL_MODEL_CODEX`.
-4. `.council.json` in the project root, with the same keys as `config/defaults.json`.
+4. `.council.json` in the project root. It sets only `models` and `effort`. The checkout under review can ship this file, so it cannot change the seats, the pass score, the round limit, or the timeout.
 5. `config/defaults.json`.
 
 Run `scripts/council config` to see the resolved values, and `scripts/council doctor` to see which seat CLIs are installed. `doctor` never sends a prompt.

@@ -76,7 +76,7 @@ Every seat runs read-only. The script adds the switch, and the tests fail if a s
 | Seat | CLI | Read-only switch | Default model |
 | --- | --- | --- | --- |
 | `codex` (default) | `codex exec` | `-s read-only` (OS sandbox) | `gpt-6.2-sol` |
-| `grok` (default) | `grok` | `--permission-mode plan`, `--tools read_file,grep,list_dir`, `--disable-web-search` | `grok-4.7` |
+| `grok` (default) | `grok` | `--permission-mode plan`, `--tools read_file,grep,list_dir`, no MCP tools (`--disallowed-tools search_tool,use_tool`, `--deny MCPTool(*)`), `--disable-web-search` | `grok-4.7` |
 | `claude` (default) | `council-judge` subagent, or `claude -p` | tools `Read`, `Grep`, `Glob`, plan mode, user settings only | `claude-opus-5-5` |
 | `agy` | Antigravity `agy -p` | `--mode plan --sandbox` (experimental) | `gemini-4-neon-high` |
 | `cursor-agent` | `cursor-agent -p` | `--mode ask --sandbox enabled`, no `--trust` | CLI default |
@@ -118,7 +118,7 @@ claude plugin marketplace add SpillwaveSolutions/tech-council-plugin
 claude plugin install tech-council@tech-council-marketplace
 ```
 
-You can also give a local path to `marketplace add`.
+You can also give a local path to `marketplace add`. Run `claude plugin details tech-council@tech-council-marketplace` to check that the skills, the `/council` command, and the three agents loaded.
 
 ### Grok Build
 
@@ -130,7 +130,12 @@ Grok Build reads `.claude-plugin/` with no extra setup. `.grok-plugin/marketplac
 
 ### Codex
 
-Add the repo as a marketplace. Codex reads `.agents/plugins/marketplace.json` and `.codex-plugin/plugin.json`. The skills are in `.agents/skills/`.
+```bash
+codex plugin marketplace add SpillwaveSolutions/tech-council-plugin
+codex plugin add tech-council@tech-council-marketplace
+```
+
+Codex reads `.agents/plugins/marketplace.json` and `.codex-plugin/plugin.json`. The skills are in `.agents/skills/`.
 
 ### Cursor
 
@@ -141,10 +146,22 @@ Add the repo as a marketplace. Codex reads `.agents/plugins/marketplace.json` an
 
 ### OpenCode
 
-Point OpenCode at `.opencode/skills/`. To use the `opencode` seat, copy the read-only agent:
+OpenCode has no marketplace for this plugin. Clone the repo, then add its `skills` folder to `~/.config/opencode/opencode.json`:
 
 ```bash
-cp .opencode/agent/council-reviewer.md ~/.config/opencode/agent/
+git clone https://github.com/SpillwaveSolutions/tech-council-plugin ~/tech-council-plugin
+```
+
+```json
+{
+  "skills": ["~/tech-council-plugin/skills"]
+}
+```
+
+Inside a clone of this repo, OpenCode finds the skills in `.opencode/skills/` with no setup. To use the `opencode` seat, copy the read-only agent:
+
+```bash
+cp ~/tech-council-plugin/.opencode/agent/council-reviewer.md ~/.config/opencode/agent/
 ```
 
 ## Skills in this plugin

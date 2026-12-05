@@ -123,6 +123,7 @@ Change a model with `--model seat=id`, with `COUNCIL_MODEL_<SEAT>` (for example 
 | Symptom | Fix |
 | --- | --- |
 | A seat is `failed` with "only a progress line" | The CLI stopped before it answered. Grok in plan mode can read only files inside `--cwd`. The packet is in the project root, so check the item paths in the packet. |
+| A seat is `failed`, and `<seat>.log` says `permission required` | The seat called a tool that needs approval, and a headless run cannot ask. The script removes the shell and MCP tools from `grok`. Report the tool name so the adapter can remove it. |
 | A seat is `skipped` with an API key message | Unset the variable for this run, or ask the user for `--allow-api-key`. |
 | `opencode` is `skipped` | Run `council doctor` and copy the `council-reviewer` agent as it says. |
 | An optional seat is `skipped` with a trust message | `agy`, `cursor-agent`, `opencode`, `gemini`, `qwen`, and `pi` load config from the project, which can run code. Pass `--trust-project` only when the user says the checkout is trusted. |

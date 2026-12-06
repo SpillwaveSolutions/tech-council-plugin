@@ -4,7 +4,7 @@ Get a graded, multi-vendor review of any piece of work from your coding agent. C
 
 | | |
 | --- | --- |
-| **Version** | 0.1.0 |
+| **Version** | 0.1.1 |
 | **Hosts** | Claude Code, Codex, Grok Build, Cursor, OpenCode |
 | **License** | MIT |
 | **Dependencies** | Python 3 standard library, plus the seat CLIs that you want to use |

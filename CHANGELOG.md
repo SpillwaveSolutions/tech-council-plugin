@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-05)
 
 Fixes from the second live council run (an article, 2026-12-05):
 

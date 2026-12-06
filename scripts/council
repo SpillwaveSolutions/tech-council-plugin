@@ -160,8 +160,11 @@ def a_grok(pointer, model, effort, root, out):
     # Known flags only: grok treats unknown words as a prompt. -p must be last.
     # --tools: read tools only. In a headless plan-mode run, a blocked shell call ends
     # the run with no review (live run, 2026-12-02), so grok must not have the shell tool.
+    # --tools keeps the MCP meta-tools. A user MCP call needs approval, which ends a headless
+    # run with no review (live run, 2026-12-05), so remove them and deny every MCP tool.
     return (["grok", *_m("-m", model), "--reasoning-effort", effort,
-             "--permission-mode", "plan", "--tools", "read_file,grep,list_dir", "--disable-web-search",
+             "--permission-mode", "plan", "--tools", "read_file,grep,list_dir",
+             "--disallowed-tools", "search_tool,use_tool", "--deny", "MCPTool(*)", "--disable-web-search",
              "--output-format", "json", "--cwd", str(root), "-p", pointer], None)
 
 

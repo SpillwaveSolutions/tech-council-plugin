@@ -62,6 +62,12 @@ class Adapters(unittest.TestCase):
         self.assertIn("--disable-web-search", argv)
         self.assertEqual(argv[argv.index("--tools") + 1], "read_file,grep,list_dir")
 
+    def test_grok_has_no_mcp_tools(self):
+        # A user MCP server call needs approval and ends a headless run (live run, 2026-12-05).
+        argv, _ = council.a_grok("p", "", "high", Path("/proj"), Path("/o"))
+        self.assertEqual(argv[argv.index("--disallowed-tools") + 1], "search_tool,use_tool")
+        self.assertEqual(argv[argv.index("--deny") + 1], "MCPTool(*)")
+
     def test_no_seat_trusts_or_loads_the_project_config(self):
         cursor, _ = council.a_cursor("p", "", "high", Path("/proj"), Path("/o"))
         self.assertNotIn("--trust", cursor)

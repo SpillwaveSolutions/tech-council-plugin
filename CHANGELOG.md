@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Fixes from the second live council run (an article, 2026-12-05):
+
+- The grok seat runs with no MCP tools (`--disallowed-tools search_tool,use_tool`, `--deny MCPTool(*)`). `--tools` keeps the MCP meta-tools, and a call to a user MCP server needs approval, which ended the headless run with no review.
+- The README gives the install commands for Codex and OpenCode.
+
 Fixes from the first live council run (Codex, Grok, and Opus reviewed the build plan: revise, 50/100):
 
 - The grok seat runs with `--tools read_file,grep,list_dir`. A blocked shell call ended the headless run with no review.

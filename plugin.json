@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "tech-council",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tech council: Codex, Grok Build, and an Opus judge grade a plan, PR, diff, code base, article, chapter, document, or slides read-only against a rubric. One consolidated review, and an optional fix-and-rejudge loop of up to 3 rounds.",
   "author": {
     "name": "Rick Hightower",

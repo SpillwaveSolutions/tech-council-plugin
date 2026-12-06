@@ -1,13 +1,13 @@
 {
   "name": "tech-council-marketplace",
   "description": "Optional native Grok marketplace pin. Grok Build also loads .claude-plugin with no extra setup.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "plugins": [
     {
       "name": "tech-council",
       "source": ".",
       "description": "Tech council: Codex, Grok Build, and an Opus judge grade a plan, PR, diff, code base, article, chapter, document, or slides read-only against a rubric. One consolidated review, and an optional fix-and-rejudge loop of up to 3 rounds.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "compatibility": {
         "claude_plugin": true,
         "zero_config": true
